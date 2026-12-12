@@ -1,0 +1,14 @@
+{
+  "name": "edgecase-json",
+  "version": "0.1.0",
+  "description": "Detect JSON number collisions in JavaScript and compare migration outputs without rounding away the evidence.",
+  "type": "module",
+  "exports": "./src/index.js",
+  "bin": { "edgecase-json": "./src/cli.js" },
+  "files": ["src", "examples", "README.zh-CN.md"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/longint2/edgecase-json.git" },
+  "keywords": ["json", "precision", "bigint", "jsonl", "regression-testing", "cli"]
+}

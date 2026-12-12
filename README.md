@@ -1,0 +1,89 @@
+# edgecase-json
+
+[简体中文](README.zh-CN.md) · Node.js 20+ · No dependencies · MIT
+
+**Catch two IDs turning into one.** Check what a JavaScript JSON round trip changes, or compare the actual outputs of two implementations before shipping a migration.
+
+~~~js
+JSON.parse('9007199254740992') === JSON.parse('9007199254740993')  // true
+~~~
+
+A test that parses both files before comparing them can pass even when the order ID changed. Give this tool the **original JSON text** so it can point to both records.
+
+## Try it in 30 seconds
+
+~~~sh
+git clone https://github.com/longint2/edgecase-json.git
+cd edgecase-json
+node src/cli.js check examples/orders.json
+~~~
+
+~~~text
+rounded "/1/id"  9007199254740993 -> 9007199254740992
+collision "/1/id" and "/0/id"  9007199254740993 and 9007199254740992 both become 9007199254740992
+2 findings
+~~~
+
+Exit 1 is expected here. If you control the producer, send opaque IDs as strings from the start. Quoting an already rounded ID cannot recover it.
+
+~~~sh
+node src/cli.js check examples/safe.json
+# 0 findings
+~~~
+
+## Check a payload or verify a migration
+
+| Command | Question |
+| --- | --- |
+| `node src/cli.js check response.json` | Which numbers change after JavaScript parses and re-serializes this payload? |
+| `node src/cli.js diff expected.json actual.json` | Did field values, types, keys or array positions change? |
+| `node src/cli.js diff --jsonl examples/before.jsonl examples/after.jsonl` | Which recorded outputs changed between implementations? |
+| `node src/cli.js diff --strict-numbers a.json b.json` | Did number spelling change, including 3.0 becoming 3? |
+
+Both commands accept `-` for one input on stdin, `--json` for a machine-readable report, and `--jsonl` for one JSON value per line. No package installation or network access is needed after cloning.
+
+~~~sh
+printf '%s\n' '{"id":9007199254740993}' | node src/cli.js check - --json
+~~~
+
+~~~json
+{
+  "command": "check",
+  "issues": [
+    {
+      "code": "rounded",
+      "path": "/id",
+      "before": "9007199254740993",
+      "after": "9007199254740992"
+    }
+  ]
+}
+~~~
+
+**CI exit codes** — 0 clean, 1 findings, 2 invalid input or usage. Errors go to stderr. Reports include numeric tokens and field paths. Review those before sharing logs.
+
+## How comparisons work
+
+- `check` reports rounding, overflow to null, underflow to zero, loss of negative zero, and collisions between distinct numeric inputs with the same serialized output. Each collision references the first witness anywhere in the file, even across fields or JSONL records. Decide whether those fields share an ID space.
+- `diff` compares exact decimal values without a floating-point tolerance. It ignores object key order and treats 1, 1.0 and 1e0 as equivalent by default. Negative zero stays distinct. String differences are reported without echoing the contents.
+- Paths are JSON Pointers. The root is `""`. JSONL is an ordered array of records, so `/1/id` is the second record's ID. No key-based join or automatic realignment.
+- The parser validates JSON, then preserves the original numeric tokens in a second pass. Decimal coefficients and base-10 exponents are compared directly. A stable round trip such as 0.1 is clean even if its binary representation is approximate.
+- Inputs must be UTF-8 JSON without a BOM, duplicate object keys or blank JSONL records. Inputs are read into memory. Maximum nesting depth is 256 and each number is limited to 10,000 characters. Use small regression fixtures. Already lost digits cannot be inferred.
+
+## Use from JavaScript
+
+~~~js
+import { check, diff } from './src/index.js';
+
+check('{"tiny":1e-999}');                   // underflow
+diff('{"id":3.0}', '{"id":3}');             // []
+diff('3.0', '3', { strictNumbers: true });  // spelling
+~~~
+
+## Tests and contributions
+
+Run `npm test` with Node alone. Optionally run `python3 scripts/verify.py` to cross-check 5,000 deterministic cases against Python Decimal.
+
+The regression tests draw on reported migration failures involving [large integer recording](https://github.com/erkamyaman/rust-anything/issues/1666), [case deduplication](https://github.com/erkamyaman/rust-anything/issues/2039) and [off-by-one classification](https://github.com/erkamyaman/rust-anything/issues/2040). These are historical examples. This project does not test the current upstream releases.
+
+Found a missed change? Send a minimal, synthetic input, the observed result and the expected result. Please remove customer data. For general JSON parser conformance, see [JSONTestSuite](https://github.com/nst/JSONTestSuite).
