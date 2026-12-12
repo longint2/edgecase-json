@@ -39,3 +39,19 @@ test('input errors go to stderr with exit 2', () => {
   }
   assert.equal(run(['check', '-'], Buffer.from([34, 255, 34])).status, 2);
 });
+
+test('keyed diff prints both paths, supports stdin and rejects invalid keys', () => {
+  const args = ['diff','examples/orders.json','examples/reordered.json','--key','id'];
+  const r = run(args);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /number "\/1\/qty" -> "\/0\/qty"  2 -> 3/);
+  assert.deepEqual(JSON.parse(run([...args, '--json']).stdout).issues,
+    [{code:'number', path:'/1/qty', actualPath:'/0/qty', before:'2', after:'3'}]);
+  assert.equal(run(['diff','examples/orders.json','-','--key','id'],
+    '[{"id":9007199254740993,"qty":2},{"id":9007199254740992,"qty":1}]').status,0);
+  for (const bad of [[...args,'--key','qty'],['check','-','--key','id'],[...args.slice(0,-1),'absent']]) {
+    const result = run(bad,'[]');
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+  }
+});

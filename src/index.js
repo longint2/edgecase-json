@@ -46,8 +46,27 @@ export function check(source, { jsonl = false } = {}) {
   return issues;
 }
 
+// Use typed exact keys. JSON.parse alone would merge adjacent large IDs.
+function indexRecords(rows, key, side) {
+  if (!Array.isArray(rows)) throw new TypeError(side + ': --key requires a top-level array or JSONL');
+  const index = new Map();
+  rows.forEach((row, i) => {
+    const id = row instanceof Map ? row.get(key) : undefined;
+    let token;
+    if (id instanceof Numeric) token = 'n:' + id.key;
+    else if (typeof id === 'string' && id.trim()) token = 's:' + id;
+    else throw new TypeError(side + ' ' + JSON.stringify(child('/' + i, key)) +
+      ': expected a nonblank string or number key');
+    if (index.has(token)) {
+      throw new TypeError(side + ': duplicate key at indexes ' + index.get(token) + ' and ' + i);
+    }
+    index.set(token, i);
+  });
+  return index;
+}
+
 /** Compare two JSON texts, keeping both sides' original number spellings. */
-export function diff(expected, actual, { jsonl = false, strictNumbers = false } = {}) {
+export function diff(expected, actual, { jsonl = false, strictNumbers = false, key } = {}) {
   const issues = [];
   function compare(a, b, path) {
     const left = type(a);
@@ -79,6 +98,36 @@ export function diff(expected, actual, { jsonl = false, strictNumbers = false } 
       issues.push({ code: 'value', path });
     }
   }
-  compare(parse(expected, jsonl), parse(actual, jsonl), '');
+  const a = parse(expected, jsonl);
+  const b = parse(actual, jsonl);
+  if (key === undefined) {
+    compare(a, b, '');
+    return issues;
+  }
+  if (typeof key !== 'string' || !key.trim()) throw new TypeError('Expected a nonblank key name');
+  const left = indexRecords(a, key, 'before');
+  const right = indexRecords(b, key, 'after');
+  for (const [token, i] of left) {
+    const path = '/' + i;
+    if (!right.has(token)) {
+      issues.push({ code: 'missing', path });
+      continue;
+    }
+    const j = right.get(token);
+    const start = issues.length;
+    compare(a[i], b[j], path);
+    // Nested arrays stay positional. Only the first pointer segment changes.
+    if (i !== j) {
+      for (let k = start; k < issues.length; k++) {
+        const issue = issues[k];
+        const actualPath = '/' + j + issue.path.slice(path.length);
+        if (issue.code === 'added') issue.path = actualPath;
+        else if (issue.code !== 'missing') issue.actualPath = actualPath;
+      }
+    }
+  }
+  for (const [token, j] of right) {
+    if (!left.has(token)) issues.push({ code: 'added', path: '/' + j });
+  }
   return issues;
 }

@@ -31,6 +31,20 @@ node src/cli.js check examples/safe.json
 # 0 findings
 ~~~
 
+## Compare exports when row order changes
+
+The second export reverses two orders with adjacent IDs above the JavaScript safe integer limit. Only one quantity changed. Match by the original ID to see both locations.
+
+~~~sh
+node src/cli.js diff examples/orders.json examples/reordered.json --key id
+# number "/1/qty" -> "/0/qty"  2 -> 3
+# 1 finding
+~~~
+
+Use `--key FIELD` once on a top-level array of objects or with `--jsonl`. The field name is literal. Keys must be unique nonblank strings or numbers. Numeric keys are matched exactly, so `1` and `1.0` refer to the same record while `"1"` and `1` are distinct. A changed ID gives a removal and an addition. Missing or duplicate keys stop the comparison with exit 2. Nested arrays remain positional.
+
+In `--json` output, `path` locates the original value for changes and removals, or the new value for additions. A moved, changed value also has `actualPath` in the new file. The JavaScript equivalent is `diff(before, after, { key: 'id' })`.
+
 ## Check a payload or verify a migration
 
 | Command | Question |
@@ -66,7 +80,7 @@ printf '%s\n' '{"id":9007199254740993}' | node src/cli.js check - --json
 
 - `check` reports rounding, overflow to null, underflow to zero, loss of negative zero, and collisions between distinct numeric inputs with the same serialized output. Each collision references the first witness anywhere in the file, even across fields or JSONL records. Decide whether those fields share an ID space.
 - `diff` compares exact decimal values without a floating-point tolerance. It ignores object key order and treats 1, 1.0 and 1e0 as equivalent by default. Negative zero stays distinct. String differences are reported without echoing the contents.
-- Paths are JSON Pointers. The root is `""`. JSONL is an ordered array of records, so `/1/id` is the second record's ID. No key-based join or automatic realignment.
+- Paths are JSON Pointers. The root is `""`. JSONL is an ordered array of records, so `/1/id` is the second record's ID. By default, order matters. Use `--key` to align records explicitly.
 - The parser validates JSON, then preserves the original numeric tokens in a second pass. Decimal coefficients and base-10 exponents are compared directly. A stable round trip such as 0.1 is clean even if its binary representation is approximate.
 - Inputs must be UTF-8 JSON without a BOM, duplicate object keys or blank JSONL records. Inputs are read into memory. Maximum nesting depth is 256 and each number is limited to 10,000 characters. Use small regression fixtures. Already lost digits cannot be inferred.
 
