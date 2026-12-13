@@ -1,3 +1,4 @@
+import { excludeFields } from './ignore.js';
 import { Numeric, decimalKey, parse } from './parse.js';
 
 function child(path, key) {
@@ -66,7 +67,7 @@ function indexRecords(rows, key, side) {
 }
 
 /** Compare two JSON texts, keeping both sides' original number spellings. */
-export function diff(expected, actual, { jsonl = false, strictNumbers = false, key } = {}) {
+export function diff(expected, actual, { jsonl = false, strictNumbers = false, key, ignore = [] } = {}) {
   const issues = [];
   function compare(a, b, path) {
     const left = type(a);
@@ -100,6 +101,7 @@ export function diff(expected, actual, { jsonl = false, strictNumbers = false, k
   }
   const a = parse(expected, jsonl);
   const b = parse(actual, jsonl);
+  excludeFields(a, b, ignore, key);
   if (key === undefined) {
     compare(a, b, '');
     return issues;

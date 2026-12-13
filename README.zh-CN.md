@@ -45,6 +45,20 @@ node src/cli.js diff examples/orders.json examples/reordered.json --key id
 
 使用 `--json` 时，修改和删除的 `path` 指向旧文件，新增的 `path` 指向新文件。记录换位后，修改项还会用 `actualPath` 标出新位置。JavaScript 接口为 `diff(before, after, { key: 'id' })`。
 
+## 忽略批次号和时间戳
+
+下面两份 JSONL 里的订单既换了位置，也更新了批次号。按 ID 对齐并忽略批次号后，只剩一处金额差异。
+
+~~~sh
+node src/cli.js diff examples/jobs-before.jsonl examples/jobs-after.jsonl --jsonl --key id --ignore '/*/meta/run'
+# number "/1/amount" -> "/0/amount"  25.00 -> 25.01
+# 1 finding
+~~~
+
+每个 `--ignore` 排除一个对象字段及其子树，支持重复传入不同规则。路径采用 [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901.html) 转义，斜杠写成 `~1`，波浪号写成 `~0`。数组中的 `*` 表示遍历各元素，对象中的 `*` 表示字面字段名。请给路径加引号。普通对象可用 `/metadata/time`，使用 `--key` 时路径必须以 `/*/` 开头。
+
+不能排除根节点、数组元素本身或匹配键。父对象增删和数组长度变化仍会报告。规则有误或在两侧剩余字段中都没有匹配时退出码为 2，请避免重复或重叠的规则。两个文件仍会完整校验。指定规则后，`--json` 会列出 `ignored` 数组。JavaScript 示例为 `diff(a, b, { jsonl: true, key: 'id', ignore: ['/*/meta/run'] })`。精度检查 `check` 始终扫描全部输入。
+
 ## 对比迁移结果
 
 ~~~sh

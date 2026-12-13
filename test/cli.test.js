@@ -55,3 +55,19 @@ test('keyed diff prints both paths, supports stdin and rejects invalid keys', ()
     assert.equal(result.stdout, '');
   }
 });
+
+test('CLI reports exclusions, rejects typos and leaves precision checks unfiltered', () => {
+  const args = ['diff','examples/jobs-before.jsonl','examples/jobs-after.jsonl','--jsonl','--key','id','--ignore'];
+  const ok = run([...args,'/*/meta/run','--json']);
+  assert.equal(ok.status,1);
+  assert.deepEqual(JSON.parse(ok.stdout), {command:'diff', ignored:['/*/meta/run'], issues:[
+    {code:'number',path:'/1/amount',actualPath:'/0/amount',before:'25.00',after:'25.01'}
+  ]});
+  assert.equal(run([...args,'/*/meta/run','--ignore','/*/amount']).status,0);
+  for (const bad of [[...args,'/*/meta/typo'],[...args,'/*/id'],['check','-','--ignore','/a']]) {
+    const result = run(bad,'{"a":9876543210987654321}');
+    assert.equal(result.status,2);
+    assert.equal(result.stdout,'');
+    assert.doesNotMatch(result.stderr,/9876543210987654321/);
+  }
+});

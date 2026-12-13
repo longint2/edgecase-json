@@ -45,6 +45,22 @@ Use `--key FIELD` once on a top-level array of objects or with `--jsonl`. The fi
 
 In `--json` output, `path` locates the original value for changes and removals, or the new value for additions. A moved, changed value also has `actualPath` in the new file. The JavaScript equivalent is `diff(before, after, { key: 'id' })`.
 
+## Skip volatile fields in migration tests
+
+A new batch run changes every run number. After matching orders by ID and excluding that metadata, one amount still differs.
+
+~~~sh
+node src/cli.js diff examples/jobs-before.jsonl examples/jobs-after.jsonl --jsonl --key id --ignore '/*/meta/run'
+# number "/1/amount" -> "/0/amount"  25.00 -> 25.01
+# 1 finding
+~~~
+
+Repeat `--ignore` to exclude more object fields. Use [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901.html) escaping (`~1` for slash, `~0` for tilde). In an array, `*` is an extension meaning every element. In an object, `*` names a literal field. Quote paths to prevent shell expansion. For plain JSON objects use paths like `/metadata/time`. With `--key`, start at `/*/` so both files use the same rule after reordering.
+
+- The rule omits that field and its subtree, including additions or removals. Its parent object and array positions still matter.
+- The root, array elements and matching key are protected. Invalid pointers and rules that match no remaining field on either side exit with code 2. Do not repeat or overlap rules. Both inputs still undergo validation.
+- `--json` includes `ignored` when rules are present. The JavaScript equivalent is `diff(a, b, { jsonl: true, key: 'id', ignore: ['/*/meta/run'] })`. The precision scan (`check`) always inspects the whole input.
+
 ## Check a payload or verify a migration
 
 | Command | Question |
